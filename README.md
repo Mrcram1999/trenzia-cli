@@ -1,4 +1,6 @@
-# Agent Trio
+# TrenzIA
+
+Tres hilos de trabajo, una sola terminal.
 
 **Una tarea para Codex, Claude y Antigravity desde la misma terminal.** Escribe en español, sigue sus mensajes y cambia las instrucciones mientras trabajan. Funciona en macOS y está preparado para Windows con Ubuntu en WSL 2.
 
@@ -8,7 +10,7 @@ equipo --auto
 
 Por ejemplo, pide «Cread una lista de tareas en HTML, CSS y JavaScript. Claude se ocupa de guardar las tareas, Antigravity de la interfaz y Codex de integrar y probar». Mientras trabajan, escribe `/todo` para ver cómo se coordinan o `@claude conserva las tareas al cerrar el navegador`.
 
-Agent Trio adapta [multiagents de zetbrush](https://github.com/zetbrush/multiagents). Añade el arranque de los tres agentes, perfiles de modelos, una vista compacta en color, chat en directo y memoria de la última carpeta. Es un proyecto independiente.
+TrenzIA adapta [multiagents de zetbrush](https://github.com/zetbrush/multiagents). Añade el arranque de los tres agentes, perfiles de modelos, una vista compacta en color, chat en directo y memoria de la última carpeta. Es un proyecto independiente.
 
 ## 1. Prepara la terminal
 
@@ -20,22 +22,22 @@ Agent Trio adapta [multiagents de zetbrush](https://github.com/zetbrush/multiage
 wsl --install -d Ubuntu
 ```
 
-Reinicia si Windows lo pide. Abre **Ubuntu**, crea tu usuario de Linux y ejecuta ahí estos comandos. Continúa en Ubuntu durante toda la instalación y el uso de Agent Trio.
+Reinicia si Windows lo pide. Abre **Ubuntu**, crea tu usuario de Linux y ejecuta ahí estos comandos. Continúa en Ubuntu durante toda la instalación y el uso de TrenzIA.
 
 ```bash
 sudo apt update && sudo apt install -y git curl unzip ca-certificates
 ```
 
-## 2. Instala Agent Trio
+## 2. Instala TrenzIA
 
 En Terminal de macOS o en Ubuntu de Windows, con tu usuario habitual, ejecuta lo siguiente.
 
 ```bash
 cd ~
-git clone https://github.com/Mrcram1999/agent-trio.git && bash agent-trio/install.sh
+git clone https://github.com/Mrcram1999/trenzia-cli.git && bash trenzia-cli/install.sh
 ```
 
-Puedes revisar [install.sh](install.sh) antes de ejecutarlo. Descarga una [versión fija de multiagents](https://github.com/zetbrush/multiagents/tree/b0ed6961e445e7bfc570456737954344ec52e20e), verifica el archivo, aplica el parche de Agent Trio y ejecuta las pruebas. Si hacen falta, instala [Bun](https://bun.sh/docs/installation), [Codex](https://developers.openai.com/codex/cli), [Claude Code](https://code.claude.com/docs/en/setup) y [Antigravity CLI](https://antigravity.google/docs/cli/getting-started) desde sus instaladores oficiales. Añade las rutas de los comandos al perfil de Bash o Zsh. No uses sudo para instalar Agent Trio.
+Puedes revisar [install.sh](install.sh) antes de ejecutarlo. Descarga una [versión fija de multiagents](https://github.com/zetbrush/multiagents/tree/b0ed6961e445e7bfc570456737954344ec52e20e), verifica el archivo, aplica el parche de TrenzIA y ejecuta las pruebas. Si hacen falta, instala [Bun](https://bun.sh/docs/installation), [Codex](https://developers.openai.com/codex/cli), [Claude Code](https://code.claude.com/docs/en/setup) y [Antigravity CLI](https://antigravity.google/docs/cli/getting-started) desde sus instaladores oficiales. Añade las rutas de los comandos al perfil de Bash o Zsh. No uses sudo para instalar TrenzIA.
 
 **Abre otra terminal** y conecta tus propias cuentas. Cada proveedor te guiará en el inicio de sesión. En WSL usa las cuentas dentro de Ubuntu.
 
@@ -116,7 +118,7 @@ Los mensajes son intercambios explícitos entre agentes. Pueden tardar en proces
 - Para reconectar una sola cuenta usa `codex login`, `claude auth login` o `agy login`. Si en WSL no se abre el navegador de Google, prueba `agy login --no-browser`.
 - Actualiza las CLI si faltan opciones de ejecución. Comprueba los modelos disponibles en tu plan. Puedes ajustar Codex con `EQUIPO_CODEX` y `EQUIPO_ESFUERZO`, y Gemini con `MULTIAGENTS_ANTIGRAVITY_MODEL`. Consulta `agy models` para conocer el catálogo de tu cuenta.
 - Claude solicita Opus 5.6 en alto. `--claude-code` requiere la cuenta de Claude Code. `--claude-agy` solo funciona si Antigravity ofrece `claude-opus-5-6-high`. Sin sesión de Claude Code se busca ese modelo en Antigravity. No hay sustitución automática por una versión inferior.
-- Para actualizar, cierra las sesiones y ejecuta `cd ~/agent-trio && git pull --ff-only && bash install.sh`. Si ya existe un comando distinto en `~/.local/bin/equipo`, el instalador se detiene y lo conserva.
+- Para actualizar, cierra las sesiones y ejecuta `cd ~/trenzia-cli && git pull --ff-only && bash install.sh`. Si ya existe un comando distinto en `~/.local/bin/equipo`, el instalador se detiene y lo conserva.
 
 Si ya lo instalaste como `equipo-cli`, puedes seguir usando el comando `equipo`. Para actualizar esa copia, usa la carpeta donde la clonaste. Se conservan tus sesiones y la última carpeta.
 
