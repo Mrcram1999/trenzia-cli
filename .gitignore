@@ -1,0 +1,16 @@
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/install.sh
+!/bin/
+!/bin/equipo
+!/equipo.ts
+!/equipo-chat.ts
+!/equipo-modos.ts
+!/equipo-vista.ts
+!/tests/
+!/tests/equipo-*.test.ts
+!/patches/
+!/patches/equipo.patch

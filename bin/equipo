@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Equipo CLI v1
+set -eu
+umask 077
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+app="$HOME/.local/share/equipo-cli"
+if [[ "${1:-}" == --conectar || "${1:-}" == --doctor ]]; then
+  missing=0
+  for cli in codex claude agy; do
+    case "$cli" in
+      codex) name="Codex"; status=(codex login status); login=(codex login) ;;
+      claude) name="Claude Code"; status=(claude auth status); login=(claude auth login) ;;
+      agy) name="Antigravity"; status=(agy login --status); login=(agy login) ;;
+    esac
+    if ! command -v "$cli" >/dev/null; then
+      echo "× $name · falta instalarlo. Repite bash install.sh."
+      missing=1
+      continue
+    fi
+    if ! "${status[@]}" >/dev/null 2>&1; then
+      if [[ "$1" == --conectar ]]; then
+        echo "Conecta $name con tu cuenta"
+        "${login[@]}" || true
+      fi
+      if ! "${status[@]}" >/dev/null 2>&1; then
+        echo "× $name · ejecuta ${login[*]}"
+        missing=1
+        continue
+      fi
+    fi
+    echo "✓ $name · sesión iniciada"
+  done
+  if [[ $missing == 0 ]]; then
+    echo "Entra en una carpeta de prueba y ejecuta equipo --auto. El acceso a cada modelo depende de tu cuenta."
+  fi
+  exit "$missing"
+fi
+exec bun "$app/engine/equipo.ts" "$@"

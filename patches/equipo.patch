@@ -1,0 +1,169 @@
+diff --git a/orchestrator/antigravity-driver.ts b/orchestrator/antigravity-driver.ts
+index a9e3aa4..5e2b9f6 100644
+--- a/orchestrator/antigravity-driver.ts
++++ b/orchestrator/antigravity-driver.ts
+@@ -73,7 +73,7 @@ export function buildAntigravityArgs(opts: AntigravityLaunchOptions): string[] {
+   const args = [
+     "--input-format", "stream-json",
+     "--output-format", "stream-json",
+-    "--dangerously-skip-permissions",
++    ...process.env.EQUIPO_CLI ? ["--sandbox", "--mode", "accept-edits", "--settings", JSON.stringify({permissions:{allow:["mcp(multiagents-peer/*)"]}})] : ["--dangerously-skip-permissions"],
+   ];
+   if (opts.model) args.push("--model", opts.model);
+   if (opts.resumeConversationId) args.push("--conversation", opts.resumeConversationId);
+diff --git a/orchestrator/claude-driver.ts b/orchestrator/claude-driver.ts
+index c8945dc..d5c00ce 100644
+--- a/orchestrator/claude-driver.ts
++++ b/orchestrator/claude-driver.ts
+@@ -67,12 +67,13 @@ export function buildClaudeArgs(opts: ClaudeLaunchOptions): string[] {
+     "--output-format", "stream-json",
+     "--verbose",
+     "--replay-user-messages",
+-    "--dangerously-skip-permissions",
++    ...process.env.EQUIPO_CLI ? ["--permission-mode", "acceptEdits", "--allowedTools", "mcp__multiagents-peer"] : ["--dangerously-skip-permissions"],
+     "--strict-mcp-config",
+     "--mcp-config", JSON.stringify(opts.mcpConfig),
+   ];
+   if (opts.appendSystemPrompt) args.push("--append-system-prompt", opts.appendSystemPrompt);
+   if (opts.model) args.push("--model", opts.model);
++  if (process.env.EQUIPO_CLI && process.env.EQUIPO_CLAUDE_EFFORT) args.push("--effort", process.env.EQUIPO_CLAUDE_EFFORT);
+   if (opts.maxTurns) args.push("--max-turns", String(opts.maxTurns));
+   if (opts.resumeSessionId) args.push("--resume", opts.resumeSessionId);
+   return args;
+@@ -297,6 +298,12 @@ export class ClaudeDriver {
+     switch (event.type) {
+       case "system": {
+         if (event.subtype === "init") {
++          if (process.env.EQUIPO_CLI && process.env.MULTIAGENTS_CLAUDE_MODEL && event.model !== process.env.MULTIAGENTS_CLAUDE_MODEL) {
++            this._initWaiter?.reject(new Error("Claude Code no confirmó el modelo solicitado: " + process.env.MULTIAGENTS_CLAUDE_MODEL));
++            this._initWaiter = null;
++            void this.kill();
++            return;
++          }
+           this._sessionId = (event.session_id as string) ?? null;
+           this._mcpServers = (event.mcp_servers as Array<{ name: string; status: string }>) ?? [];
+           this._initWaiter?.resolve();
+diff --git a/orchestrator/codex-driver.ts b/orchestrator/codex-driver.ts
+index c1a5851..410f6c1 100644
+--- a/orchestrator/codex-driver.ts
++++ b/orchestrator/codex-driver.ts
+@@ -98,6 +98,14 @@ function sandboxPolicyObject(sandbox: string, cwd?: string): Record<string, unkn
+ function defaultCommand(): string[] {
+   const override = process.env.MULTIAGENTS_CODEX_COMMAND?.trim();
+   if (override) return override.split(/\s+/);
++  if (process.env.EQUIPO_CLI) {
++    const cmd = JSON.stringify(process.execPath);
++    const args = JSON.stringify([import.meta.dir + "/../server.ts", "--agent-type", "codex"]);
++    const config: string[] = [];
++    if (process.env.EQUIPO_CODEX) config.push("-c", "model=" + JSON.stringify(process.env.EQUIPO_CODEX));
++    if (process.env.EQUIPO_ESFUERZO) config.push("-c", "model_reasoning_effort=" + JSON.stringify(process.env.EQUIPO_ESFUERZO));
++    return ["codex", ...config, "-c", `mcp_servers.multiagents-peer={command=${cmd},args=${args},default_tools_approval_mode="approve"}`, "app-server"];
++  }
+   return ["codex", "app-server"];
+ }
+ 
+diff --git a/orchestrator/launcher.ts b/orchestrator/launcher.ts
+index 93a7af2..e6d6f6f 100644
+--- a/orchestrator/launcher.ts
++++ b/orchestrator/launcher.ts
+@@ -207,6 +207,7 @@ async function ensureAntigravityMcpConfig(projectDir: string, portOverride: stri
+   workspace.servers["multiagents-peer"] = antigravityPeerEntry(workspace.servers["multiagents-peer"], portOverride);
+   await writeAntigravityMcpConfig(workspacePath, workspace);
+ 
++  if (process.env.EQUIPO_CLI) return;
+   const globalPath = antigravityMcpConfigPath();
+   const global = await readAntigravityMcpConfig(globalPath);
+   if (!global) {
+@@ -290,6 +291,7 @@ export async function ensureMcpConfigs(projectDir: string, sessionId: string, ag
+ 
+   // --- Claude: .mcp.json ---
+   const mcpJsonPath = path.join(projectDir, ".mcp.json");
++  if (!process.env.EQUIPO_CLI) {
+   let mcpConfig: Record<string, unknown> = {};
+   try {
+     const existing = await Bun.file(mcpJsonPath).text();
+@@ -306,13 +308,14 @@ export async function ensureMcpConfigs(projectDir: string, sessionId: string, ag
+   mcpConfig.mcpServers = mcpServers;
+   await Bun.write(mcpJsonPath, JSON.stringify(mcpConfig, null, 2));
+ 
++  }
+   // --- Codex: ~/.codex/config.toml (GLOBAL, not project-level) ---
+   // CRITICAL: Codex CLI only loads MCP servers from the GLOBAL config at
+   // ~/.codex/config.toml. Project-level .codex/config.toml is ignored for
+   // MCP server discovery, and `-c mcp_servers.*` overrides are silently
+   // dropped. The ONLY way to inject MCP servers is the global config file.
+   const portOverride = brokerPortOverride();
+-  if (writeCodex) {
++  if (writeCodex && !process.env.EQUIPO_CLI) {
+     const codexGlobalDir = path.join(process.env.HOME ?? "", ".codex");
+     if (!fs.existsSync(codexGlobalDir)) fs.mkdirSync(codexGlobalDir, { recursive: true });
+ 
+@@ -663,7 +666,7 @@ async function spawnCodexAgent(
+   void (async () => {
+     try {
+       const bootstrap = await driver.startSession({
+-        prompt: bootstrapPrompt,
++        prompt: process.env.EQUIPO_CLI ? taskPrompt : bootstrapPrompt,
+         cwd: identity.projectDir,
+         sandbox: "workspace-write",
+         developerInstructions: codexDeveloperInstructions(identity),
+@@ -681,7 +684,7 @@ async function spawnCodexAgent(
+         },
+       });
+ 
+-      const taskResult = await driver.reply(bootstrap.threadId, taskPrompt);
++      const taskResult = process.env.EQUIPO_CLI ? bootstrap : await driver.reply(bootstrap.threadId, taskPrompt);
+       log(LOG_PREFIX, `${identity.name} task turn complete: ${taskResult.content.slice(0, 100)}`);
+ 
+       await brokerClient.updateSlot({
+@@ -741,7 +744,7 @@ async function spawnAntigravityAgent(
+   const start = (resume?: string) => AntigravityDriver.spawn({
+     cwd: identity.projectDir,
+     env,
+-    model: process.env.MULTIAGENTS_ANTIGRAVITY_MODEL || undefined,
++    model: process.env.EQUIPO_CLI && identity.name === "Claude" ? process.env.EQUIPO_CLAUDE_AGY : process.env.MULTIAGENTS_ANTIGRAVITY_MODEL || undefined,
+     resumeConversationId: resume,
+     firstPrompt: antigravityFirstPrompt(identity, firstPrompt),
+     onSpawn: (pid) => {
+diff --git a/orchestrator/orchestrator-server.ts b/orchestrator/orchestrator-server.ts
+index 3c9375b..cccf757 100755
+--- a/orchestrator/orchestrator-server.ts
++++ b/orchestrator/orchestrator-server.ts
+@@ -15,6 +15,7 @@ import {
+ import type { Subprocess } from "bun";
+ 
+ import * as fs from "node:fs";
++import { fileURLToPath } from "node:url";
+ import { BrokerClient } from "../shared/broker-client.ts";
+ import type { AgentLaunchConfig, AgentType } from "../shared/types.ts";
+ import { log, getGitRoot, slugify, formatDuration, safeJsonParse } from "../shared/utils.ts";
+@@ -184,7 +185,7 @@ function onDriverExit(sessionId: string, slotId: number, state: DriverSlot, code
+ 
+ // --- Dashboard auto-launch ---
+ 
+-const CLI_PATH = new URL("../cli.ts", import.meta.url).pathname;
++const CLI_PATH = fileURLToPath(new URL("../cli.ts", import.meta.url));
+ // Tests and headless hosts run the orchestrator without terminal windows or a browser
+ const DASHBOARDS_DISABLED = process.env.MULTIAGENTS_NO_DASHBOARD === "1";
+ 
+@@ -221,7 +222,7 @@ function launchDashboard(sessionId: string, projectDir: string): void {
+   }
+ }
+ 
+-const WEB_DASHBOARD_PATH = new URL("../dashboard/server.ts", import.meta.url).pathname;
++const WEB_DASHBOARD_PATH = fileURLToPath(new URL("../dashboard/server.ts", import.meta.url));
+ 
+ /**
+  * Launch the web dashboard as a background Bun process.
+@@ -251,9 +252,9 @@ async function ensureBroker(brokerClient: BrokerClient): Promise<void> {
+   }
+ 
+   log(LOG_PREFIX, "Starting broker daemon...");
+-  const brokerScript = new URL("../broker.ts", import.meta.url).pathname;
++  const brokerScript = fileURLToPath(new URL("../broker.ts", import.meta.url));
+   const proc = Bun.spawn(["bun", brokerScript], {
+-    stdio: ["ignore", "ignore", "inherit"],
++    stdio: ["ignore", "ignore", process.env.EQUIPO_CLI ? "ignore" : "inherit"],
+   });
+   proc.unref();
+ 
